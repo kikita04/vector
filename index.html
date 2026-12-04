@@ -36,7 +36,7 @@
 
 [hidden]{display:none!important}#actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:auto;pointer-events:none}#actions button{pointer-events:auto;touch-action:none}#actions #aim,#actions #climb{width:65px;height:42px;border-radius:8px;font-size:12px;min-height:0}#actions #climb{color:#a2ffe0;border-color:#8affd0;background:#205e50e8}#directSlots{display:grid;grid-template-columns:repeat(2,clamp(55px,10vw,88px));gap:6px;pointer-events:none}#directSlots .slot{width:100%;height:clamp(45px,14vh,65px);display:flex;flex-direction:column;justify-content:center;gap:1px;position:relative;border-radius:8px;background:#18313dda;overflow:hidden}#directSlots .slot svg{width:25px;height:25px;flex-shrink:0}#directSlots .slot .eq{font-size:10px;max-width:100%;white-space:normal;line-height:11px;z-index:3}#directSlots .slot .num{font-size:9px}#directSlots .slot.pressed,#directSlots .slot.active{border-color:#a0ffce;background:#205e50}#centerHud #slotsHud{display:none}#configSlots section{grid-template-columns:repeat(2,1fr)}#matchHud{position:absolute;top:8px;left:50%;transform:translateX(-50%);text-align:center;background:#142937dd;padding:6px 18px;border-radius:6px;font-size:13px;font-weight:bold;pointer-events:none;display:none}#modeConfig{font-size:13px;display:grid;gap:8px;margin:8px 0}#modeConfig label{display:inline-flex;align-items:center;gap:5px;margin:3px}#modeConfig select{background:#1a3445;color:white;border:1px solid #698e9e;border-radius:5px;padding:5px;touch-action:manipulation}#cpuCustom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#cpuCustom section{background:#142a38;padding:5px;border-radius:5px}#cpuCustom select{max-width:100%}#cpuCustom .tune{font-size:10px;padding:2px}#cpuCustom .tune button{min-width:25px;padding:2px 5px;margin:1px}#panel{max-height:93vh;overflow:auto;touch-action:pan-y}#panel *{touch-action:pan-y}#panel button,#panel select{touch-action:manipulation}#loadPanel #gyroConfig{display:none}
 
-/* 0.10: stable controls. The climb prompt does not move the other buttons. */
+/* 0.11: stable controls. The climb prompt does not move the other buttons. */
 #actions #climb{position:absolute;right:77px;bottom:calc(100% - 42px);width:clamp(61px,17vh,76px);height:clamp(61px,17vh,76px);border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#185d54ed;color:#e1fff4;border:2px solid #91ffdb;box-shadow:0 0 0 3px #133b4290;font-size:15px;font-weight:800;line-height:1.1;transform:none;animation:none}
 #actions #climb small{font-size:9px;letter-spacing:.08em}#actions #climb .up{font-size:20px;line-height:1}
 #directSlots .slot,#directSlots .slot:active,#directSlots .slot.pressed{transform:none;animation:none;transition:none;outline:none;-webkit-tap-highlight-color:transparent}
@@ -131,14 +131,20 @@ function attackProgress(h){return h&&h.attackTime>0?clamp(1-h.attackTime/(h.atta
 function swingAngle(t,sign){ // windup, accelerated strike, follow-through, recovery
  if(t<.15)return sign*mix(.40,1.30,t/.15);if(t<.66){let u=(t-.15)/.51;return sign*mix(1.30,-1.35,u*u*(3-2*u))}return sign*mix(-1.35,.40,(t-.66)/.34)
 }
+// Six key poses: guard, wind-up, loaded shoulder, cut, follow-through, recover.
+// Coordinates are chest-relative. Both hands follow the same rigid handle.
+function greatSwordPose(t,sign){
+ const frames=[[0,.045,-.29,.31,.25,.91,.32],[.19,.12,-.04,.20,.65,.72,-.25],[.31,.14,.055,.16,.35,.48,-.81],[.47,.03,-.11,.37,.08,.64,.76],[.64,-.13,-.32,.31,-.72,-.43,.54],[.77,-.14,-.37,.22,-.86,-.42,.20],[1,.045,-.29,.31,.25,.91,.32]];
+ let a=frames[0],b=frames[1];for(let j=1;j<frames.length;j++){a=frames[j-1];b=frames[j];if(t<=b[0])break}let u=clamp((t-a[0])/(b[0]-a[0]),0,1);u=u*u*(3-2*u);let out=a.slice(1).map((v,i)=>mix(v,b[i+1],u));out[0]*=sign;out[3]*=sign;return out;
+}
 function bladeMesh(grip,axis,length,width,col,boots){axis=norm(axis);let a=add(grip,scale(axis,.13)),b=add(grip,scale(axis,length)),tip=add(b,scale(axis,.12));beam(add(grip,scale(axis,-.14)),a,.095,boots);let r=norm(cross(axis,Math.abs(axis[1])>.9?[0,0,1]:[0,1,0]));beam(add(a,scale(r,-width*.85)),add(a,scale(r,width*.85)),.05,0x9bafbb);taper(a,b,width,width*.45,col,6,.65);taper(b,tip,width*.45,.008,col,6,.65);beam(a,b,width*.20,0xd7fff5)}
 function character(p,face,enemy=false,d=null){
  let speed=Math.hypot(p.vx||0,p.vz||0),air=(p.cpu||!enemy)&&!p.ground,run=!air&&speed>.65,phase=p.run||0,amount=clamp(p.runBlend||0,0,1),airAmount=clamp(p.airBlend||0,0,1),{armed,main}=visualArms(p,enemy),attack=!!(main&&main.attackTime>0),sword=main?.role===0,dual=sword&&main.wi===1,great=sword&&main.wi===2,atk=attack&&sword,t=attackProgress(main),sign=main?.combo%2===0?1:-1,angle=atk?swingAngle(t,sign):0,stow=(!attack&&(run||air))||!!p.climb,ready=!!main&&!stow,guard=ready&&sword,climb=p.climb;
- let leanAngle=mix(.035,.69,amount)*(1-airAmount)+.24*airAmount,bob=.018*(1-Math.cos(phase*2))*amount,crouch=(p.land||0)*.45,hip=1.145-.16*amount+bob-crouch-(guard?.075:0)-(atk?.05*Math.sin(t*Math.PI):0),shoulder=hip+.70*Math.cos(leanAngle),lean=.70*Math.sin(leanAngle),head=shoulder+.245+.02*amount;
+ let leanAngle=mix(guard?.075:.025,.94,amount)*(1-airAmount)+.24*airAmount,bob=.012*(1-Math.cos(phase*2))*amount,crouch=(p.land||0)*.45,hip=1.191-.145*amount+bob-crouch-(atk?.025*Math.sin(t*Math.PI):0),shoulder=hip+.70*Math.cos(leanAngle),lean=.70*Math.sin(leanAngle),head=shoulder+.245-.035*amount;
  if(climb){let u=climb.beat||0;hip=1.00+.055*Math.sin(u*Math.PI);leanAngle=.13+.28*Math.sin(u*Math.PI);shoulder=hip+.70*Math.cos(leanAngle);lean=.70*Math.sin(leanAngle);head=shoulder+.24}
 
 let f=[Math.sin(face),0,-Math.cos(face)],r=[Math.cos(face),0,Math.sin(face)],P=(a,b,c)=>add([p.x,p.y,p.z],add(scale(r,a),add([0,b,0],scale(f,c)))),suit=enemy?0x66505a:0x24394d,skin=enemy&&d.hit>0?0xffebca:0xf0c8ab,boots=0x182532,accent=enemy?0xefad70:0x73e9d0,hair=enemy?0x614a3f:0x182737,detail=enemy?8:16,joints=enemy&&Math.hypot(p.x-player.x,p.z-player.z)>45?6:10;
-let headP=(a,b,c)=>P(a*.70,head+(b-head)*.70,headF+(c-headF)*.70);let twist=Math.sin(phase)*.067*amount+(atk?Math.sin(angle)*.15:0),headF=lean+.095*amount+.025,H=P(0,hip,0),S=P(0,shoulder,lean),chest=add(H,scale(sub(S,H),.67));
+let headP=(a,b,c)=>P(a*.70,head+(b-head)*.70,headF+(c-headF)*.70);let twist=Math.sin(phase)*.067*amount+(atk?Math.sin(angle)*.15:0),headF=lean+.17*amount+.025,H=P(0,hip,0),S=P(0,shoulder,lean),chest=add(H,scale(sub(S,H),.67));
 // Tailored combat jacket: tapered waist, rounded shoulders, raised collar, belt and luminous back panel.
 taper(H,chest,.36,.59,suit,detail,.72);taper(chest,S,.59,.45,suit,detail,.72);ellipsoid(H,.22,.135,.155,boots,face,detail);ellipsoid(S,.24,.115,.165,suit,face+(atk?angle*.24:Math.sin(phase)*.12*amount),detail);taper(P(0,shoulder-.02,lean),P(0,head-.22,headF),.20,.17,skin,joints);ellipsoid(P(0,shoulder+.005,lean),.145,.085,.13,boots,face,detail);
 let stripeA=P(0,hip+.13,lean*.18-.15),stripeB=P(0,shoulder-.13,lean-.185);beam(stripeA,stripeB,.055,accent,.025);beam(P(-.17,hip+.02,-.12),P(.17,hip+.02,-.12),.095,0x101d2a,.07);beam(P(-.15,hip+.13,.15),P(.15,hip+.13,.15),.05,0x77909c,.035);
@@ -148,19 +154,31 @@ for(let i of [-1,1])headEllipsoid(headP(i*.269,head-.02,headF-.01),.046,.079,.04
  function headEllipsoid(p,x,y,z,...args){ellipsoid(p,x*.70,y*.70,z*.70,...args)}
  let arms={},axis={},grips={},sniper=ready&&main.role===3,gunners=ready&&main.role===1;
  // Shared target for two-handed weapons; both hands placed on one grip axis.
- let bigAxis=norm(add(scale(f,atk?Math.cos(angle):.68),add(scale(r,atk?Math.sin(angle):.22),[0,atk?(main.combo===1?Math.sin(angle)*.72:.18):.65,0]))),bigGrip=P(atk?Math.sin(angle)*.25:.14,shoulder-(atk?.20:.39),lean+.29);
+ let bigPose=greatSwordPose(atk?t:0,sign),bigAxis=norm(add(scale(r,bigPose[3]),add([0,bigPose[4],0],scale(f,bigPose[5])))),bigGrip=P(bigPose[0],shoulder+bigPose[1],lean+bigPose[2]);
+ if(great&&ready){let base=P(0,shoulder-.14,lean+.05),desired=bigGrip;const fits=g=>[-1,1].every(i=>len(sub(add(g,scale(bigAxis,i*.095)),P(i*.24,shoulder-.025,lean-i*twist)))<=.640);if(!fits(desired)){let lo=0,hi=1;for(let k=0;k<16;k++){let mid=(lo+hi)/2;if(fits(mix3(base,desired,mid)))lo=mid;else hi=mid}bigGrip=mix3(base,desired,lo);}}
  for(let i of [-1,1]){let side=i===1?'right':'left',ph=phase+(i===1?Math.PI:0),cycle=((ph/(Math.PI*2))%1+1)%1;
  headEllipsoid(headP(i*.107,head+.015,headF+.236),.051,.038,.023,0xf2f2ed,face,8);headEllipsoid(headP(i*.107,head+.014,headF+.255),.023,.032,.013,0x263744,face,8);beam(headP(i*.107-.048,head+.071,headF+.236),headP(i*.107+.048,head+.067,headF+.236),.023,hair,.018);
- let gait=gaitPose(cycle),idleZ=guard?(i===1?-.20:.23):i*.045,stride=mix(mix(idleZ,gait[0],amount),i===1?-.30:.28,airAmount),lift=mix(mix(.105,gait[1],amount),i===1?.42:.30,airAmount),toe=gait[2]*amount;
+ let gait=gaitPose(cycle),idleZ=guard?(i===1?-.145:.17):i*.045,stride=mix(mix(idleZ,gait[0],amount),i===1?-.30:.28,airAmount),lift=mix(mix(.105,gait[1],amount),i===1?.42:.30,airAmount),toe=gait[2]*amount;
  if(atk&&!air){stride+=i*sign*.10*Math.sin(t*Math.PI)}
  if(climb){let u=climb.beat||0,lead=(climb.phase||0)%2===0?1:-1,kick=Math.sin(u*Math.PI);lift=.20+kick*(i===lead?.67:.30);stride=.12+kick*(i===lead?.27:-.22);toe=-.30*kick;}
  let hipJoint=P(i*.13,hip,i*twist*.38),footGoal=P(i*mix(guard?.19:.165,.13,amount),lift,stride),[knee,foot]=solveLimb(hipJoint,footGoal,f,.55,.55);
  taper(hipJoint,knee,.23,.15,suit,joints);ellipsoid(knee,.082,.092,.082,suit,face,8);taper(knee,foot,.155,.115,boots,joints);
  let toeAxis=add(scale(f,Math.cos(toe)),[0,-Math.sin(toe),0]);let heel=add(foot,scale(toeAxis,-.09)),tip=add(foot,scale(toeAxis,.15));taper(heel,tip,.19,.16,boots,8,.72);ellipsoid(heel,.095,.083,.096,boots,face,8);
- let sp=P(i*.24,shoulder-.025,lean-i*twist),armAngle=mix(.10,-gait[0]*1.85,amount),elbowFlex=mix(.22,1.32,amount),el=add(sp,add(scale(f,Math.sin(armAngle)*.32),add([0,-Math.cos(armAngle)*.32,0],scale(r,i*.035)))),hand=add(el,add(scale(f,Math.sin(armAngle+elbowFlex)*.31),[0,-Math.cos(armAngle+elbowFlex)*.31,0]));
+ let sp=P(i*.24,shoulder-.025,lean-i*twist),armAngle=mix(.14,-gait[0]*1.65-.18,amount),elbowFlex=mix(.42,1.47,amount),el=add(sp,add(scale(f,Math.sin(armAngle)*.32),add([0,-Math.cos(armAngle)*.32,0],scale(r,i*.035)))),hand=add(el,add(scale(f,Math.sin(armAngle+elbowFlex)*.31),[0,-Math.cos(armAngle+elbowFlex)*.31,0]));
  if(air){el=mix3(el,P(i*.31,shoulder-.23,lean-.12),airAmount);hand=mix3(hand,P(i*.35,shoulder-.08,lean+.22),airAmount)}
- if(guard&&great){hand=add(bigGrip,scale(bigAxis,i===1?.09:-.10));el=P(i*.35,shoulder-.30,lean+.12);}
- else if(guard&&(dual||i===1)){let acting=atk&&(!dual||i===sign),a=acting?angle: i*.36;el=P(i*.33+(acting?Math.sin(a)*.10:0),shoulder-.29,lean+.13);hand=acting?P(Math.sin(a)*.43,shoulder-.23+(main.combo===1?Math.sin(t*Math.PI)*.21:0),lean+.31+Math.cos(a)*.12):P(i*.36,hip+.24,lean+.27);axis[side]=acting?norm(add(scale(f,Math.cos(a)),add(scale(r,Math.sin(a)),[0,main.combo===1?Math.cos(t*Math.PI)*.95:.10,0]))):norm(add(scale(f,.36),add(scale(r,i*.36),[0,-.76,0])));}
+ if(guard&&great){hand=add(bigGrip,scale(bigAxis,i===1?.095:-.095));el=P(i*.33,shoulder-.25,lean+.02);}
+ else if(guard&&(dual||i===1)){
+ let acting=atk&&(!dual||i===sign),a=acting?angle:i*.36;
+ el=P(i*.34+(acting?Math.sin(a)*.08:0),shoulder-.22,lean+.035);
+ if(dual){ // reverse grip: blade leaves the little-finger side, trails behind the wrist
+  let q=acting?Math.sin(a)*i:0;
+  hand=acting?P(i*(.34+.10*q),shoulder-.20+.12*Math.sin(t*Math.PI),lean+.24+.12*Math.cos(a)):P(i*.37,shoulder-.34,lean+.23);
+  axis[side]=acting?norm(add(scale(r,i*(.78*Math.cos(a)+.18)),add(scale(f,-.65*Math.sin(a)*i),[0,-.42,0]))):norm(add(scale(r,i*.36),add(scale(f,-.82),[0,-.44,0])));
+ }else{
+  hand=acting?P(Math.sin(a)*.43,shoulder-.23+(main.combo===1?Math.sin(t*Math.PI)*.21:0),lean+.31+Math.cos(a)*.12):P(.35,shoulder-.29,lean+.26);
+  axis[side]=acting?norm(add(scale(f,Math.cos(a)),add(scale(r,Math.sin(a)),[0,main.combo===1?Math.cos(t*Math.PI)*.95:.10,0]))):norm(add(scale(f,.75),add(scale(r,.32),[0,.34,0])));
+ }
+}
  else if(sniper){el=P(i*.30,shoulder-.20,lean+.14);hand=P(.13,shoulder-.17,lean+(i===1?.26:.46));}
  else if(gunners&&i===1){el=P(.30,shoulder-.24,lean+.16);hand=P(.24,shoulder-.16,lean+.51);}
  if(climb){let u=climb.beat||0,lead=(climb.phase||0)%2===0?1:-1,kick=Math.sin(u*Math.PI);el=P(i*.29,shoulder+.04+kick*.07,lean+.22);hand=P(i*.23,shoulder+.21+(i===lead?.25:.10)*kick,lean+.31);}
