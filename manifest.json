@@ -1,0 +1,1 @@
+{"name": "VECTRAZE", "short_name": "VECTRAZE", "start_url": "./index.html", "scope": "./", "display": "standalone", "orientation": "landscape", "background_color": "#101b25", "theme_color": "#101b25", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
